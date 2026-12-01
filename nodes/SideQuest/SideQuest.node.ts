@@ -17,7 +17,7 @@ const TEMPLATES = [
 
 const IN_PERSON = ['verify_location', 'photo_proof', 'pickup_dropoff', 'inspect_item', 'be_present', 'errand'];
 
-const QUEST_ID_OPS = ['get', 'approve', 'dispute', 'cancel', 'getProof', 'sendMessage', 'getMessages', 'boost'];
+const QUEST_ID_OPS = ['get', 'approve', 'dispute', 'cancel', 'getProof', 'sendMessage', 'getMessages', 'boost', 'reportNoShow', 'tip'];
 
 export class SideQuest implements INodeType {
 	description: INodeTypeDescription = {
@@ -41,7 +41,9 @@ export class SideQuest implements INodeType {
 				noDataExpression: true,
 				options: [
 					{ name: 'Quest', value: 'quest' },
+					{ name: 'Recurring Quest', value: 'recurring' },
 					{ name: 'Balance', value: 'balance' },
+					{ name: 'Transaction', value: 'transaction' },
 				],
 				default: 'quest',
 			},
@@ -56,14 +58,40 @@ export class SideQuest implements INodeType {
 					{ name: 'Boost', value: 'boost', action: 'Raise the reward on an open quest' },
 					{ name: 'Cancel', value: 'cancel', action: 'Cancel a quest before anyone claims it' },
 					{ name: 'Create', value: 'create', action: 'Post a paid quest' },
+					{ name: 'Create Many', value: 'createMany', action: 'Post up to 20 quests at once' },
 					{ name: 'Dispute', value: 'dispute', action: 'Dispute submitted proof' },
 					{ name: 'Get', value: 'get', action: 'Get a quest with its status and proof' },
 					{ name: 'Get Many', value: 'getAll', action: 'Get many quests' },
 					{ name: 'Get Messages', value: 'getMessages', action: 'Read messages with the quester' },
 					{ name: 'Get Proof', value: 'getProof', action: 'Get proof photos answers and call transcript' },
+					{ name: 'Report No-Show', value: 'reportNoShow', action: 'Report a quester who accepted but never started' },
 					{ name: 'Send Message', value: 'sendMessage', action: 'Send a message to the quester' },
+					{ name: 'Tip', value: 'tip', action: 'Tip the quester after approval' },
 				],
 				default: 'create',
+			},
+			{
+				displayName: 'Operation',
+				name: 'operation',
+				type: 'options',
+				noDataExpression: true,
+				displayOptions: { show: { resource: ['recurring'] } },
+				options: [
+					{ name: 'Get Many', value: 'getAll', action: 'Get your repeating quests' },
+					{ name: 'Pause', value: 'pause', action: 'Pause a repeating quest' },
+					{ name: 'Resume', value: 'resume', action: 'Resume a repeating quest' },
+					{ name: 'Stop', value: 'stop', action: 'Stop a repeating quest for good' },
+				],
+				default: 'getAll',
+			},
+			{
+				displayName: 'Operation',
+				name: 'operation',
+				type: 'options',
+				noDataExpression: true,
+				displayOptions: { show: { resource: ['transaction'] } },
+				options: [{ name: 'Get Many', value: 'getAll', action: 'Get money in and out of your account' }],
+				default: 'getAll',
 			},
 			{
 				displayName: 'Operation',
@@ -119,7 +147,33 @@ export class SideQuest implements INodeType {
 				default: false,
 				required: true,
 				description: 'Whether you confirm the quest is described accurately. Required to post. Questers can flag a quest that is not as described, and a confirmed flag stops the account from posting.',
-				displayOptions: { show: { resource: ['quest'], operation: ['create'] } },
+				displayOptions: { show: { resource: ['quest'], operation: ['create', 'createMany'] } },
+			},
+			{
+				displayName: 'Quests (JSON)',
+				name: 'questsJson',
+				type: 'json',
+				default: '[]',
+				required: true,
+				description: 'Up to 20 quests, each with what differs from Shared Fields (usually lat, lng, details.address, brief.where). Same fields as the API create call.',
+				displayOptions: { show: { resource: ['quest'], operation: ['createMany'] } },
+			},
+			{
+				displayName: 'Shared Fields (JSON)',
+				name: 'sharedJson',
+				type: 'json',
+				default: '{}',
+				description: 'Fields every quest shares, such as template, title, brief, details, and reward_usd',
+				displayOptions: { show: { resource: ['quest'], operation: ['createMany'] } },
+			},
+			{
+				displayName: 'Max Total (USD)',
+				name: 'batchMaxTotal',
+				type: 'number',
+				typeOptions: { minValue: 0, numberPrecision: 2 },
+				default: 0,
+				description: 'Budget for the whole batch, including fees. Nothing posts if the total is over it. 0 means no cap.',
+				displayOptions: { show: { resource: ['quest'], operation: ['createMany'] } },
 			},
 			{
 				displayName: 'Reward (USD)',
@@ -319,6 +373,20 @@ export class SideQuest implements INodeType {
 						default: '',
 						description: 'A ready-made checklist and required proof for common jobs',
 					},
+					{
+						displayName: 'Repeat',
+						name: 'repeat',
+						type: 'options',
+						options: [
+							{ name: 'Biweekly', value: 'biweekly' },
+							{ name: 'Daily', value: 'daily' },
+							{ name: 'Don\'t Repeat', value: '' },
+							{ name: 'Monthly', value: 'monthly' },
+							{ name: 'Weekly', value: 'weekly' },
+						],
+						default: '',
+						description: 'Post this quest again on a schedule. Later runs are paid from your prepaid balance.',
+					},
 					{ displayName: 'Steps', name: 'steps', type: 'string', typeOptions: { rows: 4 }, default: '', description: 'Your own ordered steps, one per line. Leave empty and SideQuest writes simple numbered steps from the task.' },
 					{ displayName: 'Who', name: 'who', type: 'string', default: '', description: 'Anyone the quester should talk to or avoid' },
 					{ displayName: 'Why', name: 'why', type: 'string', default: '', description: 'The purpose, so the quester can make good judgment calls' },
@@ -351,6 +419,51 @@ export class SideQuest implements INodeType {
 				required: true,
 				description: 'What is wrong with the proof, specifically',
 				displayOptions: { show: { resource: ['quest'], operation: ['dispute'] } },
+			},
+			{
+				displayName: 'Reason',
+				name: 'noShowReason',
+				type: 'string',
+				typeOptions: { rows: 2 },
+				default: '',
+				description: 'Optional: what happened',
+				displayOptions: { show: { resource: ['quest'], operation: ['reportNoShow'] } },
+			},
+			{
+				displayName: 'Tip (USD)',
+				name: 'tipAmount',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 50, numberPrecision: 2 },
+				default: 5,
+				required: true,
+				description: 'Paid from your prepaid balance within 7 days of approval. 100% goes to the quester.',
+				displayOptions: { show: { resource: ['quest'], operation: ['tip'] } },
+			},
+			{
+				displayName: 'Recurring Quest ID',
+				name: 'recurringId',
+				type: 'string',
+				default: '',
+				required: true,
+				placeholder: 'rq_abc123',
+				displayOptions: { show: { resource: ['recurring'], operation: ['pause', 'resume', 'stop'] } },
+			},
+			{
+				displayName: 'Limit',
+				name: 'txLimit',
+				type: 'number',
+				typeOptions: { minValue: 1, maxValue: 200 },
+				default: 50,
+				description: 'Max number of results to return',
+				displayOptions: { show: { resource: ['transaction'], operation: ['getAll'] } },
+			},
+			{
+				displayName: 'Before',
+				name: 'before',
+				type: 'string',
+				default: '',
+				description: 'Optional ISO time (next_before from a previous call) to get older entries',
+				displayOptions: { show: { resource: ['transaction'], operation: ['getAll'] } },
 			},
 			{
 				displayName: 'Message',
@@ -421,8 +534,36 @@ export class SideQuest implements INodeType {
 				const resource = this.getNodeParameter('resource', i) as string;
 				const operation = this.getNodeParameter('operation', i) as string;
 				let res: unknown;
+				const parseJson = (name: string) => {
+					const v = this.getNodeParameter(name, i);
+					try {
+						return typeof v === 'string' ? JSON.parse(v || 'null') : v;
+					} catch {
+						throw new NodeOperationError(this.getNode(), `${name === 'questsJson' ? 'Quests' : 'Shared Fields'} is not valid JSON.`, { itemIndex: i });
+					}
+				};
 				if (resource === 'balance') {
 					res = await call('GET', '/v1/balance');
+				} else if (resource === 'transaction') {
+					const before = String(this.getNodeParameter('before', i, '')).trim();
+					res = await call('GET', '/v1/transactions', undefined, { limit: this.getNodeParameter('txLimit', i) as number, ...(before ? { before } : {}) });
+				} else if (resource === 'recurring') {
+					if (operation === 'getAll') {
+						res = await call('GET', '/v1/recurring');
+					} else {
+						res = await call('POST', '/v1/recurring/' + encodeURIComponent(this.getNodeParameter('recurringId', i) as string) + '/' + operation, {});
+					}
+				} else if (operation === 'createMany') {
+					const quests = parseJson('questsJson');
+					if (!Array.isArray(quests) || !quests.length || quests.length > 20) throw new NodeOperationError(this.getNode(), 'Quests must be a JSON list of 1 to 20 quests.', { itemIndex: i });
+					const shared = parseJson('sharedJson');
+					const maxTotal = this.getNodeParameter('batchMaxTotal', i, 0) as number;
+					res = await call('POST', '/v1/quests/batch', {
+						confirm_accurate: this.getNodeParameter('confirmAccurate', i) as boolean,
+						quests,
+						...(shared && typeof shared === 'object' && Object.keys(shared).length ? { shared } : {}),
+						...(maxTotal ? { max_total_usd: maxTotal } : {}),
+					});
 				} else if (operation === 'create') {
 					const template = this.getNodeParameter('template', i) as string;
 					const extra = this.getNodeParameter('additionalFields', i, {}) as IDataObject;
@@ -495,7 +636,12 @@ export class SideQuest implements INodeType {
 					if (checklist.length) details.checklist = checklist;
 					const steps = lines(extra.steps);
 					if (steps.length) details.steps = steps;
-					res = await call('POST', '/v1/quests', body);
+					if (extra.repeat) {
+						body.repeat = extra.repeat;
+						res = await call('POST', '/v1/recurring', body);
+					} else {
+						res = await call('POST', '/v1/quests', body);
+					}
 				} else if (operation === 'getAll') {
 					const status = this.getNodeParameter('status', i) as string;
 					const list = await call('GET', '/v1/quests', undefined, { limit: this.getNodeParameter('limit', i) as number, ...(status ? { status } : {}) });
@@ -520,6 +666,11 @@ export class SideQuest implements INodeType {
 						res = await call('POST', path + '/messages', { text: this.getNodeParameter('text', i) as string });
 					} else if (operation === 'boost') {
 						res = await call('POST', path + '/boost', { new_reward_usd: this.getNodeParameter('newReward', i) as number });
+					} else if (operation === 'reportNoShow') {
+						const reason = String(this.getNodeParameter('noShowReason', i, '')).trim();
+						res = await call('POST', path + '/no-show', reason ? { reason } : {});
+					} else if (operation === 'tip') {
+						res = await call('POST', path + '/tip', { amount_usd: this.getNodeParameter('tipAmount', i) as number });
 					}
 				}
 				const json = Array.isArray(res) ? { items: res } : ((res || {}) as IDataObject);

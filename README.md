@@ -20,12 +20,17 @@ Create a free API key at [sidequestpays.com/post](https://sidequestpays.com/post
 ### SideQuest
 
 - **Quest > Create**: post a paid quest. Types: check a place, photos of something, pickup and drop-off, inspect an item, be there for a set time, anything else in person, phone call, translation, check AI output, record a video, and online tasks. US street addresses are located for you.
+- **Quest > Create Many**: post up to 20 quests at once, like the same store check at many locations.
+- **Repeat**: set Repeat on Create to post a quest daily, weekly, biweekly, or monthly. Manage schedules with **Recurring Quest > Get Many**, **Pause**, **Resume**, **Stop**.
 - **Quest > Get** and **Get Many**: status, proof, and the quester's verdict.
 - **Quest > Get Proof**: photos, checklist answers, GPS distance, and call transcripts.
 - **Quest > Send Message** and **Get Messages**: talk with the quester.
 - **Quest > Boost**: raise the reward on a quest nobody has taken yet.
+- **Quest > Report No-Show**: send a quest to the next quester when the one who accepted never starts.
 - **Quest > Approve**, **Dispute**, **Cancel**.
+- **Quest > Tip**: thank a quester after approval. 100% goes to them.
 - **Balance > Get**: your prepaid balance and limits.
+- **Transaction > Get Many**: top-ups, quest payments, refunds, boosts, and tips.
 
 ### SideQuest Trigger
 

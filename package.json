@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-sidequest",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "SideQuest: Hire Real People. Hire real people for real-world tasks: phone calls, store checks, inspections, errands and video capture. Paid upfront, released on verified proof. Works as an n8n AI Agent tool.",
   "keywords": [
     "n8n-community-node-package",
